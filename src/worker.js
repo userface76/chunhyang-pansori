@@ -98,6 +98,14 @@ export default {async fetch(request,env){
  }
  if(path.startsWith('/api/admin/')){
    const actor=await authUser(request,env);if(!actor)return reply({error:'관리자 인증 필요'},401);
+   const previewFile=path.match(/^\/api\/admin\/files\/(\d+)$/);
+   if(previewFile&&method==='GET'){
+     const f=await env.DB.prepare('SELECT post_id,r2_key,original_name,mime_type FROM post_files WHERE id=?').bind(+previewFile[1]).first();
+     if(!f||!(await allowedPost(actor,f.post_id,env)))return reply({error:'파일 권한 없음'},404);
+     if(!env.UPLOADS)return reply({error:'파일 저장소 연결 필요'},503);
+     const o=await env.UPLOADS.get(f.r2_key);if(!o)return reply({error:'저장 파일 없음'},404);
+     return new Response(o.body,{headers:{'content-type':f.mime_type,'cache-control':'no-store','x-content-type-options':'nosniff'}});
+   }
    if(path==='/api/admin/staff'&&method==='POST'){
      if(actor.role!=='super')return reply({error:'최고관리자 권한 필요'},403);
      const v=await request.json(),username=clamp(v.username,50).toLowerCase(),password=String(v.password||'');
